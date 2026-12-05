@@ -1,0 +1,23 @@
+[project]
+name = "notes"
+version = "0.1.0"
+description = "A CLI to track tasks"
+authors = [
+    { name = "Eason" }
+]
+license = "MIT"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "click (>=8.5.1,<9.0.0)"
+]
+
+[project.scripts]
+notes = "notes:cli"  # entry point to the CLI
+
+[tool.poetry]
+packages = [{ include = "notes.py" }]
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
