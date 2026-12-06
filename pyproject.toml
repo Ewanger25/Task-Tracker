@@ -1,7 +1,7 @@
 [project]
 name = "notes"
 version = "0.1.0"
-description = "A CLI to track tasks"
+description = "A CLI to trak notes"
 authors = [
     { name = "Eason" }
 ]
