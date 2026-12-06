@@ -2,6 +2,15 @@
 
 A small command-line tool for taking notes. Each note is a JSON file stored in a notes folder (by default `~/.notes`), with content, tags and timestamps.
 
+## Built with
+
+| Tool | Used for |
+| --- | --- |
+| [Python](https://www.python.org/) 3.10+ | The language the whole tool is written in |
+| [Click](https://click.palletsprojects.com/) 8.5 | Commands, options, argument parsing, prompts and `--help` output |
+| [Poetry](https://python-poetry.org/) (with `poetry-core`) | Dependency management, packaging and the `notes` command entry point |
+| Python standard library: `json`, `pathlib`, `datetime`, `re` | Saving notes as JSON, working with files and folders, timestamps, and converting names between cases |
+
 ## Requirements
 
 - Python 3.10 or newer
