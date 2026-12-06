@@ -1,103 +1,107 @@
-from datetime import datetime
 import json
-from pathlib import Path
 import re
+from datetime import datetime
+from pathlib import Path
+
 import click
-import glob
-import os
-from file import create_files
+
+
+def matching_notes(notes_directory: Path, pattern: str) -> list[Path]:
+    """Return note files in the notes directory whose name matches a glob pattern."""
+    if not pattern.endswith(".txt"):
+        pattern += ".txt"
+    return sorted(notes_directory.glob(pattern))
 
 
 @click.command()
 @click.argument("pattern")
-@click.option("--start", default=0, help="Start index for the notes")
-@click.option("--end", default=10, help="End index for the notes")
+@click.option("--start", default=0, help="Start index for the notes (inclusive)")
+@click.option("--end", default=10, help="End index for the notes (exclusive)")
 @click.option("--content", help="Content of the notes", default="")
 @click.option("--tags", help="Comma-separated list of tags", default="")
 @click.pass_context
 def create(
     ctx: click.Context, pattern: str, start: int, end: int, content: str, tags: str
 ):
-    """Create multiple notes with a pattern."""
-    notes_directory = ctx.obj["notes_directory"]
+    """Create multiple notes from a pattern.
 
-    files = create_files(pattern=pattern, start=start, end=end)
+    Use {} in PATTERN to place the index, e.g. 'note_{}'.
+    Without {}, the index is appended to the end.
+    """
+    notes_directory: Path = ctx.obj["notes_directory"]
 
-    for file_path in files:
-        file_name = Path(file_path).stem
+    for i in range(start, end):
+        title = pattern.format(i) if "{}" in pattern else f"{pattern}{i}"
+        note_path = notes_directory / f"{title}.txt"
+        if note_path.exists():
+            click.echo(f"Note '{title}' already exists. Skipping.")
+            continue
 
-        note_name = f"{file_name}.txt"
-
-        note_data: dict[str, str | list[str] | datetime] = {
+        note_data = {
             "content": content,
             "tags": tags.split(",") if tags else [],
             "created_at": datetime.now().isoformat(),
         }
-        with open(notes_directory / note_name, "w") as file:
-            json.dump(note_data, file)
-        click.echo(f"Note '{file_name}' created.")
+        note_path.write_text(json.dumps(note_data))
+        click.echo(f"Note '{title}' created.")
 
 
 @click.command()
 @click.argument("pattern")
 @click.pass_context
 def delete(ctx: click.Context, pattern: str):
-    """Delete notes that follows a pattern."""
-    notes_directory = ctx.obj["notes_directory"]
-    files = glob.glob(pattern)
+    """Delete notes matching a glob pattern."""
+    notes = matching_notes(ctx.obj["notes_directory"], pattern)
+    if not notes:
+        click.echo(f"No notes match '{pattern}'.")
+        return
 
-    for file_path in files:
-        file_name = Path(file_path).stem
-        note_name = f"{file_name}.txt"
-        if not (notes_directory / note_name).exists():
-            click.echo(f"Note with title '{file_name}' does not exist. Skipping.")
-            continue
-
-        (notes_directory / note_name).unlink()
-        click.echo(f"Note '{file_name}' deleted.")
+    for note_path in notes:
+        note_path.unlink()
+        click.echo(f"Note '{note_path.stem}' deleted.")
 
 
 @click.command()
 @click.argument("pattern")
-@click.option("--content", help="New content of the notes")
+@click.option("--content", required=True, help="New content of the notes")
 @click.pass_context
 def update(ctx: click.Context, pattern: str, content: str):
-    """Update notes that follows a pattern."""
-    notes_directory = ctx.obj["notes_directory"]
-    files = glob.glob(pattern)
+    """Update notes matching a glob pattern."""
+    notes = matching_notes(ctx.obj["notes_directory"], pattern)
+    if not notes:
+        click.echo(f"No notes match '{pattern}'.")
+        return
 
-    for file_path in files:
-        file_name = Path(file_path).stem
-        note_name = f"{file_name}.txt"
-
-        note_data = json.loads((notes_directory / note_name).read_text())
+    for note_path in notes:
+        note_data = json.loads(note_path.read_text())
         note_data["content"] = content
         note_data["updated_at"] = datetime.now().isoformat()
-
-        with open(notes_directory / note_name, "w") as file:
-            json.dump(note_data, file)
-        click.echo(f"Note '{file_name}' updated.")
+        note_path.write_text(json.dumps(note_data))
+        click.echo(f"Note '{note_path.stem}' updated.")
 
 
-def to_snake_case(s: str):
-    s = re.sub(r"(?<!^)(?=[A-Z])", "_", s)
-    s = s.replace("-", "_")
-    return s.lower()
+def _split_words(s: str) -> list[str]:
+    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", s)
+    return [w for w in re.split(r"[\s_\-]+", s) if w]
 
 
-def to_kebab_case(s: str):
-    s = re.sub(r"(?<!^)(?=[A-Z])", "-", s)
-    s = s.replace("_", "-")
-    return s.lower()
+def to_snake_case(s: str) -> str:
+    return "_".join(w.lower() for w in _split_words(s))
 
 
-def to_camel_case(s: str):
-    words = re.split("_|-", s)
-    return words[0].lower() + "".join(word.title() for word in words[1:])
+def to_kebab_case(s: str) -> str:
+    return "-".join(w.lower() for w in _split_words(s))
 
 
-def to_pascal_case(s: str):
-    return to_camel_case(s).title()
+def to_camel_case(s: str) -> str:
+    words = _split_words(s)
+    if not words:
+        return s
+    return words[0].lower() + "".join(w.capitalize() for w in words[1:])
+
+
+def to_pascal_case(s: str) -> str:
+    return "".join(w.capitalize() for w in _split_words(s))
 
 
 NAMING_CONVENTIONS = {
@@ -117,20 +121,17 @@ NAMING_CONVENTIONS = {
 )
 @click.pass_context
 def rename(ctx: click.Context, from_pattern: str, naming_convention: str):
-    """Rename notes to a naming convention."""
-    notes_directory = ctx.obj["notes_directory"]
+    """Rename notes matching a glob pattern to a naming convention."""
+    notes_directory: Path = ctx.obj["notes_directory"]
+    convert = NAMING_CONVENTIONS[naming_convention]
 
-    path = os.path.join(notes_directory, from_pattern)
-    files = glob.glob(path)
-
-    print(files)
-    for file_path in files:
-        file_name = Path(file_path).stem
-        note_name = f"{file_name}.txt"
-
-        naming_convetion_func = NAMING_CONVENTIONS[naming_convention]
-
-        new_name = naming_convetion_func(file_name) + ".txt"
-
-        os.rename(notes_directory / note_name, notes_directory / new_name)
-        click.echo(f"Note '{file_name}' renamed to '{new_name}'.")
+    for note_path in matching_notes(notes_directory, from_pattern):
+        new_name = convert(note_path.stem)
+        if new_name == note_path.stem:
+            continue
+        new_path = notes_directory / f"{new_name}.txt"
+        if new_path.exists():
+            click.echo(f"Note '{new_name}' already exists. Skipping '{note_path.stem}'.")
+            continue
+        note_path.rename(new_path)
+        click.echo(f"Note '{note_path.stem}' renamed to '{new_name}'.")

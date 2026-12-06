@@ -1,7 +1,7 @@
 [project]
 name = "notes"
 version = "0.1.0"
-description = "A CLI to trak notes"
+description = "A CLI to track notes"
 authors = [
     { name = "Eason" }
 ]
@@ -16,7 +16,12 @@ dependencies = [
 notes = "notes:cli"  # entry point to the CLI
 
 [tool.poetry]
-packages = [{ include = "notes.py" }]
+packages = [
+    { include = "notes.py" },
+    { include = "config.py" },
+    { include = "crud.py" },
+    { include = "bulk_crud.py" },
+]
 
 [build-system]
 requires = ["poetry-core"]
